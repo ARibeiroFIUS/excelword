@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conversor Excel para Word</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/docxtemplater/3.34.3/docxtemplater.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzip/3.1.4/pizzip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip-utils/0.1.0/jszip-utils.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+
+        .container {
+            border: 1px solid #ddd;
+            padding: 20px;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+        }
+
+        .section {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+
+        .preview {
+            margin-top: 20px;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            background-color: white;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background-color: #f2f2f2;
+        }
+
+        .status {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        .success {
+            background-color: #dff0d8;
+            color: #3c763d;
+        }
+
+        .error {
+            background-color: #f2dede;
+            color: #a94442;
+        }
+        
+        .instructions {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e8f4fd;
+            border-radius: 4px;
+            border-left: 4px solid #2196F3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Conversor Excel para Word</h1>
+        
+        <div class="instructions">
+            <h3>Como usar:</h3>
+            <ol>
+                <li>Carregue sua planilha Excel/CSV com os dados</li>
+                <li>Clique em "Visualizar dados" para verificar se os dados foram carregados corretamente</li>
+                <li>Carregue seu modelo Word que contém campos no formato {NomeDoCampo}</li>
+                <li>Clique em "Processar arquivos" para gerar um documento Word para cada linha da planilha</li>
+            </ol>
+        </div>
+        
+        <div class="section">
+            <label for="excelFile">Selecione o arquivo Excel/CSV:</label>
+            <input type="file" id="excelFile" accept=".xlsx,.xls,.csv">
+            <button onclick="previewExcel()">Visualizar dados</button>
+        </div>
+
+        <div class="section">
+            <label for="wordTemplate">Selecione o modelo Word:</label>
+            <input type="file" id="wordTemplate" accept=".docx">
+        </div>
+
+        <div class="section">
+            <button id="processButton" onclick="processFiles()" disabled>Processar arquivos</button>
+        </div>
+
+        <div id="previewContainer" class="preview" style="display: none;">
+            <h3>Visualização dos dados:</h3>
+            <div id="previewContent"></div>
+        </div>
+
+        <div id="status" class="status" style="display: none;"></div>
+    </div>
+
+    <script>
+        let excelData = null;
+        let wordTemplateContent = null;
+
+        // Função para ler e visualizar o arquivo Excel
+        function previewExcel() {
+            const excelFile = document.getElementById('excelFile').files[0];
+            if (!excelFile) {
+                showStatus('Por favor, selecione um arquivo Excel ou CSV.', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = e.target.result;
+                    
+                    // Detecta se é CSV ou Excel
+                    if (excelFile.name.endsWith('.csv')) {
+                        // Processar como CSV
+                        const workbook = XLSX.read(data, { type: 'binary' });
+                        excelData = processExcelData(workbook);
+                    } else {
+                        // Processar como Excel
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        excelData = processExcelData(workbook);
+                    }
+                    
+                    // Mostrar preview dos dados
+                    showPreview(excelData);
+                    
+                    // Verificar se o modelo Word também foi selecionado
+                    checkFilesSelected();
+                    
+                    showStatus('Dados carregados com sucesso!', 'success');
+                } catch (error) {
+                    console.error('Erro ao processar arquivo:', error);
+                    showStatus('Erro ao processar o arquivo. Verifique se o formato está correto.', 'error');
+                }
+            };
+            
+            if (excelFile.name.endsWith('.csv')) {
+                reader.readAsBinaryString(excelFile);
+            } else {
+                reader.readAsArrayBuffer(excelFile);
+            }
+        }
+
+        // Processar dados do Excel
+        function processExcelData(workbook) {
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+            
+            if (data.length < 2) {
+                throw new Error('O arquivo deve conter pelo menos um cabeçalho e uma linha de dados.');
+            }
+            
+            // Extrair cabeçalhos e dados
+            const headers = data[0];
+            const rows = data.slice(1).filter(row => row.length > 0);
+            
+            // Converter para o formato esperado (array de objetos)
+            return rows.map(row => {
+                const rowData = {};
+                headers.forEach((header, index) => {
+                    rowData[header] = row[index] || '';
+                });
+                return rowData;
+            });
+        }
+
+        // Mostrar visualização dos dados
+        function showPreview(data) {
+            if (!data || data.length === 0) {
+                document.getElementById('previewContainer').style.display = 'none';
+                return;
+            }
+            
+            const previewContent = document.getElementById('previewContent');
+            const headers = Object.keys(data[0]);
+            
+            let tableHtml = '<table><thead><tr>';
+            headers.forEach(header => {
+                tableHtml += `<th>${header}</th>`;
+            });
+            tableHtml += '</tr></thead><tbody>';
+            
+            // Mostrar até 5 linhas na visualização
+            const rowsToShow = Math.min(data.length, 5);
+            for (let i = 0; i < rowsToShow; i++) {
+                tableHtml += '<tr>';
+                headers.forEach(header => {
+                    tableHtml += `<td>${data[i][header]}</td>`;
+                });
+                tableHtml += '</tr>';
+            }
+            
+            tableHtml += '</tbody></table>';
+            
+            if (data.length > 5) {
+                tableHtml += `<p>Mostrando 5 de ${data.length} linhas...</p>`;
+            }
+            
+            previewContent.innerHTML = tableHtml;
+            document.getElementById('previewContainer').style.display = 'block';
+        }
+
+        // Verificar se ambos os arquivos foram selecionados
+        function checkFilesSelected() {
+            const excelFile = document.getElementById('excelFile').files[0];
+            const wordFile = document.getElementById('wordTemplate').files[0];
+            document.getElementById('processButton').disabled = !(excelFile && wordFile && excelData);
+        }
+
+        // Evento para verificar se o modelo Word foi selecionado
+        document.getElementById('wordTemplate').addEventListener('change', function() {
+            checkFilesSelected();
+            
+            // Carregar conteúdo do modelo Word
+            const wordFile = this.files[0];
+            if (wordFile) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    wordTemplateContent = e.target.result;
+                };
+                reader.readAsArrayBuffer(wordFile);
+            }
+        });
+
+        // Função principal para processar arquivos
+        function processFiles() {
+            if (!excelData || !wordTemplateContent) {
+                showStatus('Por favor, carregue ambos os arquivos.', 'error');
+                return;
+            }
+            
+            showStatus('Processando arquivos...', 'success');
+            
+            // Processar cada linha do Excel para criar um documento Word
+            let processedCount = 0;
+            const totalFiles = excelData.length;
+            
+            try {
+                excelData.forEach((rowData, index) => {
+                    setTimeout(() => {
+                        try {
+                            // Criar uma cópia do modelo Word
+                            const zip = new PizZip(wordTemplateContent);
+                            
+                            // Criar um novo documento usando docxtemplater
+                            const doc = new window.docxtemplater().loadZip(zip);
+                            
+                            // Definir os dados para preenchimento
+                            doc.setData(rowData);
+                            
+                            // Realizar a substituição dos campos
+                            doc.render();
+                            
+                            // Gerar o arquivo final
+                            const output = doc.getZip().generate({
+                                type: 'blob',
+                                mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                            });
+                            
+                            // Criar um nome para o arquivo baseado em algum campo da linha
+                            // ou simplesmente usando o índice
+                            const fileName = `documento_${index + 1}.docx`;
+                            
+                            // Salvar o arquivo
+                            saveAs(output, fileName);
+                            
+                            // Atualizar progresso
+                            processedCount++;
+                            
+                            // Verificar se todos os arquivos foram processados
+                            if (processedCount === totalFiles) {
+                                showStatus(`Todos os ${totalFiles} documentos foram gerados com sucesso!`, 'success');
+                            }
+                        } catch (error) {
+                            console.error('Erro ao processar documento:', error);
+                            showStatus(`Erro ao processar o documento ${index + 1}: ${error.message}`, 'error');
+                        }
+                    }, index * 500); // Intervalo para não sobrecarregar o navegador
+                });
+            } catch (error) {
+                console.error('Erro geral:', error);
+                showStatus(`Erro ao processar os documentos: ${error.message}`, 'error');
+            }
+        }
+
+        // Função para mostrar mensagens de status
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = 'status ' + type;
+            statusEl.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
